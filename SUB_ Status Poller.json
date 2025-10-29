@@ -1,0 +1,227 @@
+{
+  "name": "SUB: Status Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "status/:taskId",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7e2d9fb7-f30e-4c50-b6f5-bd94da5fb2c7",
+      "name": "Webhook - Status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        -800,
+        112
+      ],
+      "webhookId": "status-endpoint"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get task_id from query parameter\nconst query = $input.item.json.query || {};\nconst task_id = query.task_id;\n\nif (!task_id) {\n  return {\n    error: 'task_id query parameter required',\n    example: '/webhook/status?task_id=your-task-id-here'\n  };\n}\n\nreturn { task_id };"
+      },
+      "id": "fe491733-a248-44e5-a4a7-741b51c99f76",
+      "name": "Extract Task ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "task_status",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "task_id",
+              "keyValue": "=={{ $json.task_id }}"
+            }
+          ]
+        }
+      },
+      "id": "2ea8bf9a-a709-49f5-a6d8-26e3dab63782",
+      "name": "Query Task Status",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        112
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "ok95mWfODcCgDhLX",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.length }}",
+              "operation": "larger"
+            }
+          ]
+        }
+      },
+      "id": "c17e3ab1-bc6c-4cd9-86e8-ed3b79657f81",
+      "name": "Task Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format task status response for widget\nconst task = $input.all()[0].json[0];\n\nreturn {\n  task_id: task.task_id,\n  status: task.status,\n  progress: task.progress || 0,\n  message: task.message,\n  result: task.result || null,\n  error: task.error_message,\n  started_at: task.started_at,\n  updated_at: task.updated_at,\n  completed_at: task.completed_at,\n  is_complete: task.status === 'completed' || task.status === 'failed',\n  execution_time_ms: task.execution_time_ms,\n  poll_count: task.poll_count\n};\n"
+      },
+      "id": "d22f4d63-d7b8-46d6-94de-d6e404b5fa25",
+      "name": "Format Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "ad18b0bd-8454-464a-bfc7-89ad2acab442",
+      "name": "Return Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {error: 'Task not found', message: `No task found with ID: ${$('Extract Task ID').item.json.task_id}`, task_id: $('Extract Task ID').item.json.task_id};"
+      },
+      "id": "467f05d7-900d-48ab-95a2-d17f12313741",
+      "name": "Task Not Found",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "id": "c69d6185-4fbe-42e7-b9ab-bc0bc5d650fa",
+      "name": "Return 404",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        208,
+        208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Status": {
+      "main": [
+        [
+          {
+            "node": "Extract Task ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Task ID": {
+      "main": [
+        [
+          {
+            "node": "Query Task Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Task Status": {
+      "main": [
+        [
+          {
+            "node": "Task Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Found?": {
+      "main": [
+        [
+          {
+            "node": "Format Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Task Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Status": {
+      "main": [
+        [
+          {
+            "node": "Return Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Not Found": {
+      "main": [
+        [
+          {
+            "node": "Return 404",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "10c644bb-23d9-4048-8b2c-6a2c3888e955",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2223925ecc446b5af5c078148ac5a8e99447782782ef9e03309a65b0ebb50c4a"
+  },
+  "id": "YvPriwt3wIgOVT6v",
+  "tags": []
+}

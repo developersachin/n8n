@@ -1,0 +1,159 @@
+{
+  "name": "SUB: Context Saver",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6a02ca7a-9423-49f6-a041-c6be429d5043",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ppve41wv3f.execute-api.us-east-1.amazonaws.com/mcp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.bodyJson }}",
+        "options": {}
+      },
+      "id": "46c65a23-0c2a-4ab4-94e6-49ab4d0783b9",
+      "name": "MCP: Save User Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ppve41wv3f.execute-api.us-east-1.amazonaws.com/mcp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.bodyJson }}",
+        "options": {}
+      },
+      "id": "89e16f4a-9455-44e8-9444-37c1274f1add",
+      "name": "MCP: Save AI Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const sessionId = $('Execute Workflow Trigger').item.json.session_id;\nconst taskId = $('Execute Workflow Trigger').item.json.task_id;\nreturn {\n  context_saved: true, \n  session_id: sessionId,\n  timestamp: new Date().toISOString(),\n  task_id: taskId\n};\n"
+      },
+      "id": "97a45e46-a9ac-45de-88d9-45f7f04561f3",
+      "name": "Confirm Save",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.item.json;\n\n// Build complete request body as object\nreturn {\n  bodyJson: {\n    jsonrpc: \"2.0\",\n    id: \"1\",\n    method: \"tools/call\",\n    params: {\n      name: \"context_add\",\n      arguments: {\n        session_id: input.session_id,\n        role: \"user\",\n        content: input.user_message,\n        task_id: input.task_id\n      }\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        0
+      ],
+      "id": "219b1ff5-7de4-4fd7-94d9-b0462c1afac4",
+      "name": "User Message Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Execute Workflow Trigger').item.json;\n\n// Build complete request body as object\nreturn {\n  bodyJson: {\n    jsonrpc: \"2.0\",\n    id: \"2\",\n    method: \"tools/call\",\n    params: {\n      name: \"context_add\",\n      arguments: {\n        session_id: input.session_id,\n        role: \"assistant\",\n        content: input.ai_response,\n        task_id: input.task_id\n      }\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "9e931785-cb63-4c30-ba1a-8e5a4d9d4fe8",
+      "name": "AI Response Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "User Message Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Save User Message": {
+      "main": [
+        [
+          {
+            "node": "AI Response Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Save AI Response": {
+      "main": [
+        [
+          {
+            "node": "Confirm Save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "User Message Request": {
+      "main": [
+        [
+          {
+            "node": "MCP: Save User Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Response Request": {
+      "main": [
+        [
+          {
+            "node": "MCP: Save AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2a36296b-b4d2-4c7b-9d3f-d6fe952db031",
+  "meta": {
+    "instanceId": "2223925ecc446b5af5c078148ac5a8e99447782782ef9e03309a65b0ebb50c4a"
+  },
+  "id": "8FAGGkAqxXESgQtV",
+  "tags": []
+}

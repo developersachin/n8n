@@ -1,0 +1,208 @@
+{
+  "name": "SUB: Progress Updater",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1373ea5e-27c1-4292-b0f1-7a73d375c74b",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get task data from Supabase\nconst input = $input.item.json;\nconst task_id = input.task_id;\n\n// Parse parameters (stored as JSON string in database)\nlet operations = [];\nlet location = 'destination';\nlet estimated_duration = 3000;\n\nif (input.parameters) {\n  try {\n    const params = typeof input.parameters === 'string' \n      ? JSON.parse(input.parameters) \n      : input.parameters;\n    \n    operations = params.operations || [];\n    location = params.location || 'destination';\n    estimated_duration = params.estimated_duration || 3000;\n  } catch (e) {\n    console.error('Failed to parse parameters:', e);\n  }\n}\n\n// Generate progress plan based on operations\nconst progress_plan = [];\nlet time = 0;\nlet percent = 0;\n\n// Initial step\nprogress_plan.push({ \n  time_ms: time, \n  percent: 0, \n  message: 'Analyzing your request...' \n});\ntime += 300; \npercent = 10;\n\n// Hotel search steps\nif (operations.includes('hotel_search')) {\n  progress_plan.push({ \n    time_ms: time, \n    percent: percent, \n    message: `Searching hotels in ${location}...` \n  });\n  time += 800; \n  percent += 25;\n  \n  progress_plan.push({ \n    time_ms: time, \n    percent: percent, \n    message: 'Checking room availability...' \n  });\n  time += 600; \n  percent += 15;\n}\n\n// Restaurant search steps\nif (operations.includes('restaurant_search')) {\n  progress_plan.push({ \n    time_ms: time, \n    percent: percent, \n    message: `Finding restaurants in ${location}...` \n  });\n  time += 800; \n  percent += 25;\n  \n  progress_plan.push({ \n    time_ms: time, \n    percent: percent, \n    message: 'Checking table availability...' \n  });\n  time += 600; \n  percent += 15;\n}\n\n// Final steps\nprogress_plan.push({ \n  time_ms: time, \n  percent: 90, \n  message: 'Preparing your results...' \n});\n\nprogress_plan.push({ \n  time_ms: time + 200, \n  percent: 100, \n  message: 'Complete!' \n});\n\n// Calculate delay_ms (delta between steps) and return\nreturn progress_plan.map((step, index) => {\n  const prevTime = index > 0 ? progress_plan[index - 1].time_ms : 0;\n  return {\n    task_id: task_id,\n    time_ms: step.time_ms,\n    delay_ms: step.time_ms - prevTime,  // ← ADD THIS: Delta for wait\n    percent: step.percent,\n    message: step.message\n  };\n});"
+      },
+      "id": "79db16da-410a-4f95-a3ec-6708fd3c995b",
+      "name": "Parse Progress Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "a850bfa4-a0cc-4a3b-8a97-87fabd69878a",
+      "name": "Loop Progress Steps",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "task_status",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "task_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.task_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "progress",
+              "fieldValue": "={{ $json.percent }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ new Date().toISOString() }}"
+            },
+            {
+              "fieldId": "last_polled_at",
+              "fieldValue": "={{ new Date().toISOString() }}"
+            }
+          ]
+        }
+      },
+      "id": "6f6c6085-9ec7-4c48-a1a6-efef11fa186e",
+      "name": "Update Progress",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "ok95mWfODcCgDhLX",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.percent }}",
+              "operation": "equal",
+              "value2": 100
+            }
+          ]
+        }
+      },
+      "id": "c7222543-126f-4af7-b26b-ce7619f5d081",
+      "name": "Is Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Custom delay using setTimeout\nconst delay_ms = $input.item.json.delay_ms || 0;\n\n// Log for debugging\nconsole.log(`Waiting ${delay_ms}ms before updating to ${$input.item.json.percent}%`);\n\n// Wait if delay is needed\nif (delay_ms > 0) {\n  await new Promise(resolve => setTimeout(resolve, delay_ms));\n}\n\n// Return the same data\nreturn $input.item.json;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        0
+      ],
+      "id": "41ce54ab-89bd-4286-802f-12b19e9ab2d0",
+      "name": "Delay"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Progress Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Progress Plan": {
+      "main": [
+        [
+          {
+            "node": "Loop Progress Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Progress Steps": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Delay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Progress": {
+      "main": [
+        [
+          {
+            "node": "Is Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Complete?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Loop Progress Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delay": {
+      "main": [
+        [
+          {
+            "node": "Update Progress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "078e2518-83da-46e6-ae86-1a326411c26e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2223925ecc446b5af5c078148ac5a8e99447782782ef9e03309a65b0ebb50c4a"
+  },
+  "id": "5dKInRfIYjgoUVqP",
+  "tags": []
+}

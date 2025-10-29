@@ -1,0 +1,202 @@
+{
+  "name": "SUB: Session Manager",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "8fea758e-8efa-410f-97c9-2c2cf2172c58",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.session_id }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "f70beb37-42fd-43b7-8ad2-aaf5e1b28475",
+      "name": "Has Session ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ppve41wv3f.execute-api.us-east-1.amazonaws.com/mcp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"jsonrpc\": \"2.0\",\n  \"id\": \"1\",\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"session_get\",\n    \"arguments\": {\n      \"session_id\": \"{{ $json.session_id }}\"\n    }\n  }\n}",
+        "options": {}
+      },
+      "id": "ed18b6d0-e45d-45c3-8291-a65b968dbdcb",
+      "name": "MCP: Get Session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ppve41wv3f.execute-api.us-east-1.amazonaws.com/mcp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"jsonrpc\": \"2.0\",\n  \"id\": \"1\",\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"session_create\",\n    \"arguments\": {\n      \"client_id\": \"{{ $json.client_id }}\",\n      \"domain\": \"widget.client.com\"\n    }\n  }\n}",
+        "options": {}
+      },
+      "id": "518c8797-07c9-4e50-94e5-104a4680dfe4",
+      "name": "MCP: Create Session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.item.json;\n\n// Validate MCP response structure\nif (!response.result || !response.result.content || !response.result.content[0]) {\n  return {\n    session_exists: false,\n    error: 'Invalid MCP response structure'\n  };\n}\n\n// Extract and parse the JSON string from MCP\nconst contentText = response.result.content[0].text;\nlet sessionData;\n\ntry {\n  sessionData = JSON.parse(contentText);\n} catch (e) {\n  return {\n    session_exists: false,\n    error: 'Failed to parse response: ' + contentText\n  };\n}\n\n// Check if operation failed\nif (sessionData.success === false) {\n  return {\n    session_exists: false,\n    error: sessionData.error || 'Operation failed'\n  };\n}\n\n// Extract session info (handles both response formats)\nlet session_id, client_id, user_id, session_type, created_at, expires_at;\n\nif (sessionData.session) {\n  // Format: { success: true, session: {...} }\n  session_id = sessionData.session.session_id;\n  client_id = sessionData.session.client_id;\n  user_id = sessionData.session.user_id;\n  session_type = sessionData.session.session_type;\n  created_at = sessionData.session.created_at;\n  expires_at = sessionData.session.expires_at;\n} else {\n  // Format: { success: true, session_id: \"...\", client_id: \"...\" }\n  session_id = sessionData.session_id;\n  client_id = sessionData.client_id;\n  user_id = sessionData.user_id;\n  session_type = sessionData.session_type || 'anonymous';\n  created_at = sessionData.created_at;\n  expires_at = sessionData.expires_at;\n}\n\n// Return standardized format\nreturn {\n  session_exists: true,\n  session_id: session_id,\n  client_id: client_id,\n  user_id: user_id || null,\n  session_type: session_type || 'anonymous',\n  created_at: created_at,\n  expires_at: expires_at\n};"
+      },
+      "id": "14bb327e-16b4-4168-96b3-a3aa61a1a85c",
+      "name": "Process Session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ppve41wv3f.execute-api.us-east-1.amazonaws.com/mcp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"jsonrpc\": \"2.0\",\n  \"id\": \"1\",\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_conversation_history\",\n    \"arguments\": {\n      \"session_id\": \"{{ $json.session_id }}\",\n      \"limit\": 20\n    }\n  }\n}",
+        "options": {}
+      },
+      "id": "dbb1f01d-f4b3-4f84-86e7-24653faefd34",
+      "name": "MCP: Get History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Access previous node data correctly\nconst triggerData = $('Execute Workflow Trigger').item.json;\nconst sessionData = $('Process Session').item.json;\nconst historyResponse = $input.item.json;\n\n// Parse history from MCP response\nlet history = [];\n\nif (historyResponse.result && historyResponse.result.content && historyResponse.result.content[0]) {\n  try {\n    const historyText = historyResponse.result.content[0].text;\n    const historyParsed = JSON.parse(historyText);\n    \n    // Handle different response formats\n    if (historyParsed.messages) {\n      history = historyParsed.messages;\n    } else if (historyParsed.conversation_history) {\n      history = historyParsed.conversation_history;\n    } else if (historyParsed.success && historyParsed.messages) {\n      history = historyParsed.messages;\n    }\n  } catch (e) {\n    console.log('Failed to parse history, using empty array');\n    history = [];\n  }\n}\n\n// Combine all data\nreturn {\n  // Session info\n  session_id: sessionData.session_id,\n  client_id: sessionData.client_id,\n  user_id: sessionData.user_id,\n  session_type: sessionData.session_type,\n  session_exists: sessionData.session_exists,\n  \n  // Conversation history\n  conversation_history: history,\n  \n  // Original request data\n  user_message: triggerData.user_message,\n  \n  // Metadata\n  created_at: sessionData.created_at,\n  expires_at: sessionData.expires_at\n};"
+      },
+      "id": "7689b8ae-65a1-4414-a38c-dc0bf67abe7c",
+      "name": "Combine Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        112
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Has Session ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Session ID?": {
+      "main": [
+        [
+          {
+            "node": "MCP: Get Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MCP: Create Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Get Session": {
+      "main": [
+        [
+          {
+            "node": "Process Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Create Session": {
+      "main": [
+        [
+          {
+            "node": "Process Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Session": {
+      "main": [
+        [
+          {
+            "node": "MCP: Get History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Get History": {
+      "main": [
+        [
+          {
+            "node": "Combine Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2743ead8-4a7b-4654-8518-40b0d50bdbdc",
+  "meta": {
+    "instanceId": "2223925ecc446b5af5c078148ac5a8e99447782782ef9e03309a65b0ebb50c4a"
+  },
+  "id": "L2kP9XK7UdXWLd1l",
+  "tags": []
+}

@@ -1,0 +1,147 @@
+{
+  "name": "MAIN: Status Checker",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e8bcbb70-b8e9-4e71-a180-ca196ba37312",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "14299961-ba65-467c-9f6a-161c84c9614a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get task_id from query parameter\nconst query = $input.item.json.query || {};\nconst task_id = query.task_id;\n\nif (!task_id) {\n  return {\n    error: 'task_id query parameter required',\n    example: '/webhook/status?task_id=your-task-id-here'\n  };\n}\n\nreturn { task_id };"
+      },
+      "id": "994dce9d-4ba2-46ee-a3d4-0cc22a26900d",
+      "name": "Extract Task ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "task_status",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "task_id",
+              "keyValue": "={{ $json.task_id }}"
+            }
+          ]
+        }
+      },
+      "id": "c31907b5-0dc8-4d6f-9ae6-14ce2d289e14",
+      "name": "Get Task Status",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "ok95mWfODcCgDhLX",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const tasks = $input.item.json;\nconst task = Array.isArray(tasks) ? tasks[0] : tasks;\n\nif (!task || !task.task_id) {\n  return {\n    error: 'Task not found',\n    task_id: $('Extract Task ID').item.json.task_id\n  };\n}\n\nlet result = null;\nif (task.result) {\n  try {\n    result = typeof task.result === 'string' ? JSON.parse(task.result) : task.result;\n  } catch (e) {\n    result = task.result;\n  }\n}\n\nreturn {\n  task_id: task.task_id,\n  status: task.status,\n  progress: task.progress || 0,\n  message: task.message || 'Processing...',  // ← Should be like this\n  result: result,\n  error: task.error_message,\n  created_at: task.started_at,\n  updated_at: task.updated_at,\n  completed_at: task.completed_at\n};"
+      },
+      "id": "6525b061-59ba-4aa9-ab07-f93dac96119a",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "01bae3a8-6202-4def-8aee-87a9770b6d1c",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Task ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Task ID": {
+      "main": [
+        [
+          {
+            "node": "Get Task Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Task Status": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "210e428b-77f2-470d-b7b5-30b47d0bb7be",
+  "meta": {
+    "instanceId": "2223925ecc446b5af5c078148ac5a8e99447782782ef9e03309a65b0ebb50c4a"
+  },
+  "id": "WQrAjQ2jEMNBhtz2",
+  "tags": []
+}
